@@ -37,7 +37,9 @@ export function HomePage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const table = params.get("table") || params.get("tableNumber");
+    // ?table=N (QR codes) or the /table/N route
+    const table = params.get("table") || params.get("tableNumber")
+      || window.location.pathname.match(/^\/table\/(\d+)\/?$/)?.[1] || null;
 
     if (table && !isNaN(Number(table))) {
       // Fresh QR scan — store with 2-hour expiry

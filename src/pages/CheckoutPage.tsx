@@ -43,16 +43,33 @@ type LocationStatus =
   | 'detected'      // success — address populated
   | 'error';        // any failure
 
+/** Table number saved by a QR scan (HomePage), if still within its 2-hour window. */
+function readSavedQrTable(): number | null {
+  try {
+    const saved  = localStorage.getItem('tableNumber');
+    const expiry = localStorage.getItem('tableNumber_expiry');
+    if (saved && !isNaN(Number(saved)) && Number(saved) > 0 && expiry && Date.now() < Number(expiry)) {
+      return Number(saved);
+    }
+  } catch { /* storage unavailable */ }
+  return null;
+}
+
 export function CheckoutPage() {
   const navigate = useNavigate();
   const { items, subtotal, clearCart } = useCart();
   const { settings } = useRestaurant();
 
-  const [orderType, setOrderType] = useState<OrderType>('DELIVERY');  // default when no table
+  // QR table is read synchronously so the first render already knows this is a
+  // dine-in order. (Setting it later in an effect raced with the
+  // "delivery disabled → TAKE_AWAY" effect and QR orders became TAKE_AWAY.)
+  const [orderType, setOrderType] = useState<OrderType>(() =>
+    readSavedQrTable() !== null ? 'DINE_IN' : 'DELIVERY'  // DELIVERY = default when no table
+  );
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [address, setAddress] = useState('');
-  const [tableNumber, setTableNumber] = useState<number | null>(null);
+  const [tableNumber, setTableNumber] = useState<number | null>(() => readSavedQrTable());
   const [notes, setNotes] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -118,10 +135,11 @@ export function CheckoutPage() {
 
   // Auto-switch away from Delivery if online delivery gets disabled
   useEffect(() => {
-    if (settings?.onlineDeliveryEnabled === false && orderType === 'DELIVERY') {
+    // Never override a QR table (dine-in) order.
+    if (settings?.onlineDeliveryEnabled === false && orderType === 'DELIVERY' && tableNumber === null) {
       setOrderType('TAKE_AWAY');
     }
-  }, [settings?.onlineDeliveryEnabled, orderType]);
+  }, [settings?.onlineDeliveryEnabled, orderType, tableNumber]);
 
   // Fetch payment configuration when delivery is selected
   useEffect(() => {
