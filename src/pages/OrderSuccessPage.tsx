@@ -1,227 +1,112 @@
-import { getTableSession } from '../utils/tableSession';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import {
-  CheckCircle,
-  Clock,
-  Phone,
-  Home,
-  UtensilsCrossed,
-} from 'lucide-react';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { useRestaurant } from '../context';
-import { CallWaiterButton } from '../components/common/CallWaiterButton';
+import { CheckCircle, Clock, UtensilsCrossed, ArrowRight, CreditCard } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
+import { useTrackedOrder } from '../hooks/useTrackedOrder';
+import { OrderLoading, OrderNotFound } from '../components/order/OrderNotFound';
+import { ORDER_TYPE_LABEL, paymentLabel } from '../utils/orderStatus';
 
+const REDIRECT_SECONDS = 4;
+
+/**
+ * "Order placed" confirmation. The order is verified with the server using the
+ * tracking token saved at checkout, so an edited URL shows "Order not found".
+ * Then the customer is taken to the live status page.
+ */
 export function OrderSuccessPage() {
   const navigate = useNavigate();
   const { orderNumber } = useParams<{ orderNumber: string }>();
-  const location = useLocation();
-  const { settings } = useRestaurant();
+  const { order, phase, reload } = useTrackedOrder(orderNumber);
+  const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS);
+  const celebrated = useRef(false);
 
-  const rawEstimatedTime = location.state?.estimatedTime;
-  const estimatedTime = rawEstimatedTime ? `${rawEstimatedTime} minutes` : '20-30 minutes';
-  const orderType = location.state?.orderType || 'DINE_IN';
-  const paymentMethodState = location.state?.paymentMethod || 'COD';
+  const goToStatus = () => navigate(`/order/${encodeURIComponent(orderNumber || '')}`, { replace: true });
 
-  // Table number from the order (passed via navigation state or from localStorage)
-  const tableNumber = location.state?.tableNumber
-    ?? getTableSession()?.tableNumber
-    ?? null;
-
-  const isDineIn = orderType === 'DINE_IN' && tableNumber;
-
+  // Confetti once, only for a verified order
   useEffect(() => {
-    // Fire confetti
-    const duration = 3000;
-    const animationEnd = Date.now() + duration;
+    if (phase !== 'ready' || celebrated.current) return;
+    celebrated.current = true;
+    const end = Date.now() + 2500;
     const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 100 };
-
-    function randomInRange(min: number, max: number) {
-      return Math.random() * (max - min) + min;
-    }
-
-    const interval = setInterval(function () {
-      const timeLeft = animationEnd - Date.now();
-
-      if (timeLeft <= 0) {
-        return clearInterval(interval);
-      }
-
-      const particleCount = 50 * (timeLeft / duration);
-
-      confetti({
-        ...defaults,
-        particleCount,
-        origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 },
-      });
-      confetti({
-        ...defaults,
-        particleCount,
-        origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 },
-      });
+    const id = window.setInterval(() => {
+      const left = end - Date.now();
+      if (left <= 0) return window.clearInterval(id);
+      const particleCount = 50 * (left / 2500);
+      confetti({ ...defaults, particleCount, origin: { x: 0.1 + Math.random() * 0.2, y: Math.random() - 0.2 } });
+      confetti({ ...defaults, particleCount, origin: { x: 0.7 + Math.random() * 0.2, y: Math.random() - 0.2 } });
     }, 250);
+    return () => window.clearInterval(id);
+  }, [phase]);
 
-    return () => clearInterval(interval);
-  }, []);
+  // Countdown → status page
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    if (secondsLeft <= 0) { goToStatus(); return; }
+    const t = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, secondsLeft]);
 
-  const handleCall = () => {
-    if (settings?.contactNumber) {
-      window.location.href = `tel:${settings.contactNumber}`;
-    }
-  };
+  if (phase === 'loading') return <OrderLoading label="Confirming your order…" />;
+  if (phase === 'notfound') return <OrderNotFound />;
+  if (phase === 'error' || !order) return <OrderNotFound error onRetry={reload} />;
+
+  const typeLabel = ORDER_TYPE_LABEL[order.orderType] +
+    (order.orderType === 'DINE_IN' && order.tableNumber ? ` · Table ${order.tableNumber}` : '');
+  const eta = order.estimatedTime ? `${order.estimatedTime} minutes` : '20-30 minutes';
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-green-50 to-white dark:from-green-900/10 dark:to-gray-950 flex flex-col items-center justify-center p-6">
-      {/* Success Animation */}
       <motion.div
-        initial={{ scale: 0 }}
-        animate={{ scale: 1 }}
+        initial={{ scale: 0 }} animate={{ scale: 1 }}
         transition={{ type: 'spring', damping: 15, stiffness: 200, delay: 0.1 }}
         className="mb-8"
       >
         <div className="w-32 h-32 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center shadow-2xl shadow-green-500/30">
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.3, type: 'spring', damping: 10 }}
-          >
-            <CheckCircle className="w-16 h-16 text-white" />
-          </motion.div>
+          <CheckCircle className="w-16 h-16 text-white" />
         </div>
       </motion.div>
 
-      {/* Success Message */}
-      <motion.h1
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white text-center mb-3"
-      >
+      <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white text-center mb-3">
         Order Placed Successfully!
-      </motion.h1>
+      </h1>
+      <p className="text-gray-600 dark:text-gray-400 text-center mb-8">
+        Thank you for your order{order.restaurantName ? ` at ${order.restaurantName}` : ''}
+      </p>
 
-      <motion.p
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
-        className="text-gray-600 dark:text-gray-400 text-center mb-8"
-      >
-        Thank you for your order
-      </motion.p>
-
-      {/* Order Details Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
-        className="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden mb-6"
-      >
-        {/* Order Number */}
+      <div className="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden mb-6">
         <div className="bg-primary-600 text-white text-center py-4">
           <p className="text-sm opacity-80 mb-1">Order Number</p>
-          <p className="text-2xl font-bold tracking-wider">
-            #{orderNumber}
-          </p>
+          <p className="text-2xl font-bold tracking-wider break-all px-4">#{order.orderNumber}</p>
         </div>
-
-        {/* Details */}
         <div className="p-6 space-y-4">
-          {/* Estimated Time */}
-          <div className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
-            <div className="w-12 h-12 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center">
-              <Clock className="w-6 h-6 text-green-600 dark:text-green-400" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Estimated Time
-              </p>
-              <p className="font-semibold text-gray-900 dark:text-white">
-                {estimatedTime}
-              </p>
-            </div>
-          </div>
-
-          {/* Order Type */}
-          <div className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
-            <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center">
-              <UtensilsCrossed className="w-6 h-6 text-primary-600 dark:text-primary-400" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Order Type
-              </p>
-              <p className="font-semibold text-gray-900 dark:text-white">
-                {orderType === 'DINE_IN' ? 'Dine In' : 'Delivery'}
-              </p>
-            </div>
-          </div>
-
-          {/* Payment Status */}
-          <div className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-              paymentMethodState === 'ONLINE'
-                ? 'bg-green-100 dark:bg-green-900/30'
-                : 'bg-amber-100 dark:bg-amber-900/30'
-            }`}>
-              <span className="text-xl">{paymentMethodState === 'ONLINE' ? '💳' : '💵'}</span>
-            </div>
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Payment</p>
-              <p className="font-semibold text-gray-900 dark:text-white">
-                {paymentMethodState === 'ONLINE' ? 'Paid Online ✓' : orderType === 'DINE_IN' ? 'Pay at Counter' : 'Cash on Delivery'}
-              </p>
-            </div>
-          </div>
-
-          {/* Restaurant Contact */}
-          {settings?.contactNumber && (
-            <motion.button
-              whileTap={{ scale: 0.98 }}
-              onClick={handleCall}
-              className="w-full flex items-center justify-center gap-2 p-4 bg-gray-100 dark:bg-gray-700 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            >
-              <Phone className="w-5 h-5 text-gray-600 dark:text-gray-300" />
-              <span className="font-medium text-gray-900 dark:text-white">
-                Call Restaurant
-              </span>
-              <span className="text-gray-500 dark:text-gray-400">
-                {settings.contactNumber}
-              </span>
-            </motion.button>
-          )}
+          <Row icon={<Clock className="w-6 h-6 text-green-600 dark:text-green-400" />} bg="bg-green-100 dark:bg-green-900/30" label="Estimated Time" value={eta} />
+          <Row icon={<UtensilsCrossed className="w-6 h-6 text-primary-600 dark:text-primary-400" />} bg="bg-primary-100 dark:bg-primary-900/30" label="Order Type" value={typeLabel} />
+          <Row icon={<CreditCard className="w-6 h-6 text-amber-600 dark:text-amber-400" />} bg="bg-amber-100 dark:bg-amber-900/30" label="Payment" value={paymentLabel(order)} />
         </div>
-      </motion.div>
+      </div>
 
-      {/* Action Buttons */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.7 }}
-        className="w-full max-w-md space-y-3"
-      >
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => navigate('/')}
-          className="w-full btn-primary flex items-center justify-center gap-2"
-        >
-          <Home className="w-5 h-5" />
-          Back to Menu
+      <div className="w-full max-w-md">
+        <motion.button whileTap={{ scale: 0.98 }} onClick={goToStatus} className="w-full btn-primary flex items-center justify-center gap-2">
+          Track your order <ArrowRight className="w-5 h-5" />
         </motion.button>
-      </motion.div>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-3 text-center">
+          Opening order status in {Math.max(secondsLeft, 0)}s…
+        </p>
+      </div>
+    </div>
+  );
+}
 
-      {/* Footer Note */}
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.8 }}
-        className="text-xs text-gray-400 dark:text-gray-500 mt-8 text-center max-w-sm"
-      >
-        You will be notified once your order is confirmed. Please wait for your order number to be called.
-      </motion.p>
-
-      {/* Call Waiter FAB — only for dine-in orders with a table number */}
-      {isDineIn && <CallWaiterButton tableNumber={tableNumber as number} />}
+function Row({ icon, bg, label, value }: { icon: ReactNode; bg: string; label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
+      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${bg}`}>{icon}</div>
+      <div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{label}</p>
+        <p className="font-semibold text-gray-900 dark:text-white">{value}</p>
+      </div>
     </div>
   );
 }

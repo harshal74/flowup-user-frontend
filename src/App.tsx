@@ -10,6 +10,8 @@ import { LandingPage } from './pages/LandingPage';
 import { QrResolver } from './components/QrResolver';
 import { hasRestaurantId, hasSlugPath, getRestaurantSlug, setRestaurantId } from './utils/restaurantId';
 import { getQrTokenFromUrl } from './utils/tableSession';
+import { getOrderNumberFromPath, getTrackedOrder } from './utils/orderTracking';
+import { OrderStatusPage } from './pages/OrderStatusPage';
 
 /**
  * On app boot, extract ?restaurant= from the URL and persist it
@@ -23,8 +25,19 @@ function initRestaurantFromUrl(): void {
   }
 }
 
+/**
+ * Order status pages opened in a new tab/after a restart have no restaurant in
+ * sessionStorage yet. Restore it from the order saved on this device so the
+ * page doesn't fall through to "Restaurant not found".
+ */
+function initRestaurantFromTrackedOrder(): void {
+  const tracked = getTrackedOrder(getOrderNumberFromPath() || undefined);
+  if (tracked?.restaurantId && !hasRestaurantId()) setRestaurantId(tracked.restaurantId);
+}
+
 // Run immediately on module load
 initRestaurantFromUrl();
+initRestaurantFromTrackedOrder();
 
 function App() {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -87,6 +100,7 @@ function App() {
               <Route path="/restaurant/:slug" element={<HomePage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/order-success/:orderNumber" element={<OrderSuccessPage />} />
+              <Route path="/order/:orderNumber" element={<OrderStatusPage />} />
               <Route path="/table/:tableNumber" element={<HomePage />} />
               {/* Root-level slug: app.flowup.co.in/brew-cafe */}
               <Route path="/:slug" element={<HomePage />} />

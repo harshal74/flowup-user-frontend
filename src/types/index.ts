@@ -93,8 +93,42 @@ export interface OrderPayload {
   paymentMethod?: 'COD' | 'ONLINE';
 }
 
+// Public order status (GET /api/public/orders/:orderNumber)
+export type OrderStatus =
+  | 'PENDING' | 'ACCEPTED' | 'PREPARING' | 'READY'
+  | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+
+export interface TrackedOrder {
+  orderNumber: string;
+  restaurantId: string;
+  restaurantName: string;
+  contactNumber: string;
+  orderType: OrderType;
+  tableNumber: number | null;
+  status: OrderStatus;
+  paymentMethod: 'COD' | 'ONLINE';
+  paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+  refundStatus: string;
+  items: { name: string; quantity: number; price: number; subtotal: number }[];
+  totalItems: number;
+  subtotalAmount: number;
+  deliveryCharge: number;
+  taxAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  estimatedTime: number | null;
+  createdAt: string;
+  acceptedAt: string | null;
+  completedAt: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string;
+  cancellationReason: string;
+}
+
 // Order Response
 export interface OrderResponse {
+  /** Secret proof of ownership; required to open the order status page. */
+  trackingToken?: string;
   _id: string;
   orderNumber: string;
   status: string;

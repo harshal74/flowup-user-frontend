@@ -8,6 +8,7 @@ import type {
   OrderPayload,
   OrderResponse,
   PaymentConfig,
+  TrackedOrder,
 } from '../types';
 
 // Unwraps both { success, data } and direct API responses
@@ -75,6 +76,14 @@ export const orderService = {
       guestToken ? { headers: { Authorization: `Bearer ${guestToken}` } } : undefined
     );
     return unwrap<OrderResponse>(response.data);
+  },
+
+  /** Live status of an order placed on this device (needs its tracking token). */
+  getOrderStatus: async (orderNumber: string, trackingToken: string): Promise<TrackedOrder> => {
+    const response = await api.get(`/public/orders/${encodeURIComponent(orderNumber)}`, {
+      headers: { 'x-order-token': trackingToken },
+    });
+    return unwrap<TrackedOrder>(response.data);
   },
 };
 

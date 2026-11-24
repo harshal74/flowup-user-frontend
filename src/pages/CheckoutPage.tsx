@@ -22,6 +22,8 @@ import type { OrderType, PaymentConfig } from '../types';
 import toast from 'react-hot-toast';
 import { isValidMobile, MOBILE_ERROR_MESSAGE } from '../utils/validateMobile';
 import { getTableSession, clearTableSession } from '../utils/tableSession';
+import { saveTrackedOrder } from '../utils/orderTracking';
+import { getRestaurantId } from '../utils/restaurantId';
 
 const CUSTOMER_STORAGE_KEY = 'flowup_customer';
 
@@ -50,6 +52,13 @@ function readSavedQrTable(): number | null {
 }
 
 const RESCAN_MESSAGE = 'Your table session has expired. Please scan the QR code on your table again.';
+
+/** Save the order's tracking token so this device can open its status page. */
+function rememberOrder(order: { orderNumber?: string; trackingToken?: string } | null | undefined): void {
+  if (order?.orderNumber && order.trackingToken) {
+    saveTrackedOrder({ orderNumber: order.orderNumber, token: order.trackingToken, restaurantId: getRestaurantId() });
+  }
+}
 
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -252,6 +261,7 @@ export function CheckoutPage() {
         idempotencyKeyRef.current = null;
         clearCart();
         toast.success('Order already placed!');
+        rememberOrder((result as any).data);
         navigate(`/order-success/${(result as any).data.orderNumber}`, {
           state: { orderType: 'DELIVERY', tableNumber: null, paymentMethod: 'ONLINE' },
         });
@@ -308,6 +318,7 @@ export function CheckoutPage() {
             idempotencyKeyRef.current = null;
             clearCart();
             toast.success('Payment successful! Order placed.');
+            rememberOrder(verifyResult);
             navigate(`/order-success/${verifyResult.orderNumber}`, {
               state: { estimatedTime: verifyResult.estimatedTime, orderType: 'DELIVERY', tableNumber: null, paymentMethod: 'ONLINE' },
             });
@@ -445,6 +456,7 @@ export function CheckoutPage() {
       clearCart();
 
       toast.success("Order placed successfully!");
+      rememberOrder(response);
 
       navigate(`/order-success/${response.orderNumber}`, {
         state: {
