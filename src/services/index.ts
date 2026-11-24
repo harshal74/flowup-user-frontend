@@ -64,11 +64,16 @@ export const menuService = {
 };
 
 export const orderService = {
-  placeOrder: async (order: OrderPayload): Promise<OrderResponse> => {
-    const response = await api.post('/orders', {
-      ...order,
-      restaurantId: getRestaurantId(),
-    });
+  /**
+   * Dine-in orders must send the guest table token from the QR scan; the
+   * backend takes the table number from it and ignores the body value.
+   */
+  placeOrder: async (order: OrderPayload, guestToken?: string): Promise<OrderResponse> => {
+    const response = await api.post(
+      '/orders',
+      { ...order, restaurantId: getRestaurantId() },
+      guestToken ? { headers: { Authorization: `Bearer ${guestToken}` } } : undefined
+    );
     return unwrap<OrderResponse>(response.data);
   },
 };

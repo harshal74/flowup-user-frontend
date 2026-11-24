@@ -27,7 +27,7 @@ function getFromUrl(): string | null {
 // A root-level path like /brew-cafe is treated as a slug ONLY if the first
 // segment is not one of these reserved app routes.
 const RESERVED_PATHS = new Set([
-  'checkout', 'order-success', 'table', 'restaurant',
+  'checkout', 'order-success', 'table', 'restaurant', 'q',
 ]);
 
 const SLUG_SEGMENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

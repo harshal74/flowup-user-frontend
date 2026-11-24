@@ -1,3 +1,4 @@
+import { getTableSession } from '../utils/tableSession';
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -25,10 +26,8 @@ export function OrderSuccessPage() {
 
   // Table number from the order (passed via navigation state or from localStorage)
   const tableNumber = location.state?.tableNumber
-    ?? (() => {
-      const saved = localStorage.getItem('tableNumber');
-      return saved && !isNaN(Number(saved)) ? Number(saved) : null;
-    })();
+    ?? getTableSession()?.tableNumber
+    ?? null;
 
   const isDineIn = orderType === 'DINE_IN' && tableNumber;
 

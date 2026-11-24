@@ -7,7 +7,9 @@ import { OrderSuccessPage } from './pages/OrderSuccessPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SlugResolver } from './components/SlugResolver';
 import { LandingPage } from './pages/LandingPage';
+import { QrResolver } from './components/QrResolver';
 import { hasRestaurantId, hasSlugPath, getRestaurantSlug, setRestaurantId } from './utils/restaurantId';
+import { getQrTokenFromUrl } from './utils/tableSession';
 
 /**
  * On app boot, extract ?restaurant= from the URL and persist it
@@ -26,6 +28,17 @@ initRestaurantFromUrl();
 
 function App() {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+
+  // Table QR scan: /q/<qrToken> or ?q=<qrToken>. Handled before anything else
+  // so a fresh scan always wins over a restaurant already stored in this tab.
+  const qrToken = getQrTokenFromUrl();
+  if (qrToken) {
+    return (
+      <ThemeProvider>
+        <QrResolver qrToken={qrToken} />
+      </ThemeProvider>
+    );
+  }
 
   // Root URL with no restaurant context → intentional FlowUp entry page.
   // (No slug, no ?restaurant= id, and not a resolvable slug path.)

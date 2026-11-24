@@ -14,6 +14,8 @@ import { SEO } from '../components/seo/SEO';
 import { CallWaiterButton } from '../components/common/CallWaiterButton';
 import { DeliveryEnquiryButton } from '../components/common/DeliveryEnquiryButton';
 import type { MenuItemCategory } from '../types';
+import toast from 'react-hot-toast';
+import { getTableSession, clearLegacyTableStorage } from '../utils/tableSession';
 
 type FilterType = 'all' | 'veg' | 'non-veg' | 'recommended';
 
@@ -36,30 +38,19 @@ export function HomePage() {
   const [tableNumber, setTableNumber] = useState<number | null>(null);
 
   useEffect(() => {
+    // Table comes only from a guest table session created by scanning a
+    // /q/<token> QR code (see QrResolver). Old ?table=N links are not trusted.
+    clearLegacyTableStorage();
     const params = new URLSearchParams(window.location.search);
-    // ?table=N (QR codes) or the /table/N route
-    const table = params.get("table") || params.get("tableNumber")
-      || window.location.pathname.match(/^\/table\/(\d+)\/?$/)?.[1] || null;
-
-    if (table && !isNaN(Number(table))) {
-      // Fresh QR scan — store with 2-hour expiry
-      const expiry = Date.now() + 2 * 60 * 60 * 1000;
-      localStorage.setItem("tableNumber", table);
-      localStorage.setItem("tableNumber_expiry", String(expiry));
-      setTableNumber(Number(table));
-    } else {
-      // No QR param — check if a saved table number is still within the 2-hour window
-      const saved  = localStorage.getItem("tableNumber");
-      const expiry = localStorage.getItem("tableNumber_expiry");
-      if (saved && !isNaN(Number(saved)) && expiry && Date.now() < Number(expiry)) {
-        setTableNumber(Number(saved));
-      } else {
-        // Expired or missing — clear it
-        localStorage.removeItem("tableNumber");
-        localStorage.removeItem("tableNumber_expiry");
-        setTableNumber(null);
-      }
+    const legacyTable = params.get("table") || params.get("tableNumber")
+      || window.location.pathname.match(/^\/table\/(\d+)\/?$/)?.[1];
+    if (legacyTable && !getTableSession()) {
+      toast.error(
+        "This table QR code is outdated. Please ask the staff for the new QR code to order at your table.",
+        { id: "legacy-table-qr", duration: 7000 }
+      );
     }
+    setTableNumber(getTableSession()?.tableNumber ?? null);
   }, []);
 
   const menuRef = useRef<HTMLDivElement>(null);

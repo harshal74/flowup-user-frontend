@@ -21,6 +21,7 @@ import { MenuImage } from '../components/common/MenuImage';
 import type { OrderType, PaymentConfig } from '../types';
 import toast from 'react-hot-toast';
 import { isValidMobile, MOBILE_ERROR_MESSAGE } from '../utils/validateMobile';
+import { getTableSession, clearTableSession } from '../utils/tableSession';
 
 const CUSTOMER_STORAGE_KEY = 'flowup_customer';
 
@@ -43,17 +44,12 @@ type LocationStatus =
   | 'detected'      // success — address populated
   | 'error';        // any failure
 
-/** Table number saved by a QR scan (HomePage), if still within its 2-hour window. */
+/** Table number from the guest table session created by a QR scan (/q/<token>). */
 function readSavedQrTable(): number | null {
-  try {
-    const saved  = localStorage.getItem('tableNumber');
-    const expiry = localStorage.getItem('tableNumber_expiry');
-    if (saved && !isNaN(Number(saved)) && Number(saved) > 0 && expiry && Date.now() < Number(expiry)) {
-      return Number(saved);
-    }
-  } catch { /* storage unavailable */ }
-  return null;
+  return getTableSession()?.tableNumber ?? null;
 }
+
+const RESCAN_MESSAGE = 'Your table session has expired. Please scan the QR code on your table again.';
 
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -106,23 +102,8 @@ export function CheckoutPage() {
     }
   }, []);
 
-  useEffect(() => {
-    const savedTable  = localStorage.getItem("tableNumber");
-    const savedExpiry = localStorage.getItem("tableNumber_expiry");
-
-    if (
-      savedTable &&
-      !isNaN(Number(savedTable)) &&
-      savedExpiry &&
-      Date.now() < Number(savedExpiry)
-    ) {
-      setTableNumber(Number(savedTable));
-      setOrderType("DINE_IN");
-    } else {
-      localStorage.removeItem("tableNumber");
-      localStorage.removeItem("tableNumber_expiry");
-    }
-  }, []);
+  // Set when the server rejects the table session (expired / QR regenerated).
+  const [tableSessionError, setTableSessionError] = useState<string | null>(null);
 
   // Reset location state when switching away from Delivery
   useEffect(() => {
@@ -402,8 +383,11 @@ export function CheckoutPage() {
       }
     }
 
-    if (orderType === "DINE_IN" && !tableNumber) {
-      toast.error("Please enter table number");
+    // Dine-in needs a live guest table session from the QR scan.
+    const tableSession = orderType === "DINE_IN" ? getTableSession() : null;
+    if (orderType === "DINE_IN" && !tableSession) {
+      setTableSessionError(RESCAN_MESSAGE);
+      toast.error(RESCAN_MESSAGE, { duration: 6000 });
       return;
     }
 
@@ -445,7 +429,7 @@ export function CheckoutPage() {
           : {}),
       };
 
-      const response = await orderService.placeOrder(orderPayload);
+      const response = await orderService.placeOrder(orderPayload, tableSession?.guestToken);
 
       // Save customer details for next visit
       localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify({
@@ -462,16 +446,6 @@ export function CheckoutPage() {
 
       toast.success("Order placed successfully!");
 
-      if (orderType !== 'DINE_IN' || !tableNumber) {
-        localStorage.removeItem("tableNumber");
-        localStorage.removeItem("tableNumber_expiry");
-      }
-      if (orderType === 'DINE_IN' && tableNumber) {
-        const expiry = Date.now() + 2 * 60 * 60 * 1000;
-        localStorage.setItem("tableNumber", String(tableNumber));
-        localStorage.setItem("tableNumber_expiry", String(expiry));
-      }
-
       navigate(`/order-success/${response.orderNumber}`, {
         state: {
           estimatedTime: response.estimatedTime,
@@ -481,9 +455,17 @@ export function CheckoutPage() {
         },
       });
     } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message || "Failed to place order. Please try again."
-      );
+      const status = error?.response?.status;
+      const serverMsg = error?.response?.data?.message;
+      if (orderType === "DINE_IN" && (status === 401 || status === 403)) {
+        // Table session expired, revoked (QR regenerated) or invalid → re-scan.
+        clearTableSession();
+        const msg = serverMsg || RESCAN_MESSAGE;
+        setTableSessionError(msg);
+        toast.error(msg, { duration: 6000 });
+      } else {
+        toast.error(serverMsg || "Failed to place order. Please try again.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -508,6 +490,19 @@ export function CheckoutPage() {
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6 pb-32">
+        {/* Table session rejected — ask the guest to re-scan */}
+        {tableSessionError && (
+          <div className="flex items-start gap-2 p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-red-700 dark:text-red-300">{tableSessionError}</p>
+              <p className="text-xs text-red-600/80 dark:text-red-300/80 mt-1">
+                Your cart is saved. Scan the QR code on your table, then come back to checkout.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Order Type Selection */}
         {!isQrTableOrder && (
           <motion.section
