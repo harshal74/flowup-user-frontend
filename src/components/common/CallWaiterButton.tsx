@@ -1,19 +1,27 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BellRing, CheckCircle, Loader2 } from 'lucide-react';
+import { BellRing, Receipt, CheckCircle, Loader2 } from 'lucide-react';
 import api from '../../services/api';
 import { getRestaurantId } from '../../utils/restaurantId';
+import { getTableSession } from '../../utils/tableSession';
+import { getTrackedOrder } from '../../utils/orderTracking';
 
 interface Props {
   tableNumber: number;
   customerName?: string;
   orderId?: string;
+  /** WAITER (default) or BILL. */
+  requestType?: 'WAITER' | 'BILL';
+  /** Order placed on this device; verifies the request when there is no QR session. */
+  orderNumber?: string;
 }
 
 const COOLDOWN_SECONDS = 120;
-const STORAGE_KEY = 'flowup_waiter_ts';
+const STORAGE_KEYS = { WAITER: 'flowup_waiter_ts', BILL: 'flowup_bill_ts' } as const;
 
-export function CallWaiterButton({ tableNumber, customerName, orderId }: Props) {
+export function CallWaiterButton({ tableNumber, customerName, orderId, requestType = 'WAITER', orderNumber }: Props) {
+  const isBill = requestType === 'BILL';
+  const STORAGE_KEY = STORAGE_KEYS[requestType];
   const [sending, setSending]     = useState(false);
   const [showPopup, setShowPopup] = useState(false);
   const [cooldown, setCooldown]   = useState(0);
@@ -51,12 +59,21 @@ export function CallWaiterButton({ tableNumber, customerName, orderId }: Props) 
     setSending(true);
 
     try {
+      // Proof of being at the table: QR session first, else the order placed here.
+      const headers: Record<string, string> = {};
+      const guestToken = getTableSession()?.guestToken;
+      if (guestToken) headers.Authorization = `Bearer ${guestToken}`;
+      const tracked = orderNumber ? getTrackedOrder(orderNumber) : null;
+      if (tracked?.token) headers['x-order-token'] = tracked.token;
+
       await api.post('/waiter-requests', {
         restaurantId: getRestaurantId(),
         tableNumber,
         customerName: customerName || '',
         orderId: orderId || undefined,
-      });
+        orderNumber: orderNumber || undefined,
+        requestType,
+      }, { headers });
 
       // ① Save timestamp so cooldown persists across page navigation
       localStorage.setItem(STORAGE_KEY, String(Date.now()));
@@ -96,18 +113,22 @@ export function CallWaiterButton({ tableNumber, customerName, orderId }: Props) 
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.5 }}
         whileTap={!isDisabled ? { scale: 0.9 } : {}}
-        aria-label="Call Waiter"
-        className={`fixed bottom-24 right-4 z-40 flex flex-col items-center justify-center
+        aria-label={isBill ? 'Request Bill' : 'Call Waiter'}
+        className={`fixed ${isBill ? 'bottom-44' : 'bottom-24'} right-4 z-40 flex flex-col items-center justify-center
                     w-16 h-16 rounded-full shadow-2xl
                     transition-colors duration-200 select-none
                     ${isDisabled
                       ? 'bg-gray-300 dark:bg-gray-700 cursor-not-allowed shadow-none'
-                      : 'bg-orange-500 hover:bg-orange-600 active:bg-orange-700 shadow-orange-400/40'
+                      : isBill
+                        ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 shadow-emerald-400/40'
+                        : 'bg-orange-500 hover:bg-orange-600 active:bg-orange-700 shadow-orange-400/40'
                     }`}
       >
         {sending
           ? <Loader2 className="w-6 h-6 text-white animate-spin" />
-          : <BellRing className={`w-6 h-6 ${isDisabled ? 'text-gray-400 dark:text-gray-500' : 'text-white'}`} />
+          : isBill
+            ? <Receipt className={`w-6 h-6 ${isDisabled ? 'text-gray-400 dark:text-gray-500' : 'text-white'}`} />
+            : <BellRing className={`w-6 h-6 ${isDisabled ? 'text-gray-400 dark:text-gray-500' : 'text-white'}`} />
         }
 
         {/* Cooldown countdown shown inside the button */}
@@ -124,7 +145,7 @@ export function CallWaiterButton({ tableNumber, customerName, orderId }: Props) 
         {/* "Call Waiter" label when idle */}
         {!isDisabled && (
           <span className="text-[8px] font-semibold text-white/80 leading-none mt-0.5">
-            WAITER
+            {isBill ? 'BILL' : 'WAITER'}
           </span>
         )}
       </motion.button>
@@ -162,10 +183,12 @@ export function CallWaiterButton({ tableNumber, customerName, orderId }: Props) 
 
               <div>
                 <p className="text-xl font-bold text-gray-900 dark:text-white">
-                  Waiter is on the way!
+                  {isBill ? 'Bill requested!' : 'Waiter is on the way!'}
                 </p>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  A staff member will assist you at <strong>Table {tableNumber}</strong> shortly.
+                  {isBill
+                    ? <>A staff member will bring the bill to <strong>Table {tableNumber}</strong> shortly.</>
+                    : <>A staff member will assist you at <strong>Table {tableNumber}</strong> shortly.</>}
                 </p>
               </div>
             </motion.div>

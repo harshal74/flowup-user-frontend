@@ -123,6 +123,8 @@ export interface TrackedOrder {
   rejectedAt: string | null;
   rejectionReason: string;
   cancellationReason: string;
+  feedbackEnabled?: boolean;
+  feedbackSubmitted?: boolean;
 }
 
 // Order Response

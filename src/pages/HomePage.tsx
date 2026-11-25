@@ -312,6 +312,7 @@ export function HomePage() {
 
       {/* Call Waiter FAB — only visible for QR/table-based dine-in sessions */}
       {tableNumber && <CallWaiterButton tableNumber={tableNumber} />}
+      {tableNumber && <CallWaiterButton tableNumber={tableNumber} requestType="BILL" />}
 
       {/* Delivery Enquiry FAB — always visible so customers can ask about delivery */}
       <DeliveryEnquiryButton />

@@ -1,10 +1,71 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Clock, Phone, Home, RefreshCw, XCircle, ChefHat, UtensilsCrossed } from 'lucide-react';
+import { Check, Clock, Phone, Home, RefreshCw, XCircle, ChefHat, UtensilsCrossed, Star } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { orderService } from '../services';
+import { getTrackedOrder } from '../utils/orderTracking';
 import { useTrackedOrder, FINAL_STATUSES } from '../hooks/useTrackedOrder';
 import { OrderLoading, OrderNotFound } from '../components/order/OrderNotFound';
 import { CallWaiterButton } from '../components/common/CallWaiterButton';
 import { ORDER_TYPE_LABEL, paymentLabel, stepsFor, formatMoney } from '../utils/orderStatus';
+
+/** Star rating + optional comment for a completed order. */
+function RateMeal({ orderNumber, onDone }: { orderNumber: string; onDone: () => void }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [thanks, setThanks] = useState(false);
+
+  const submit = async () => {
+    const ref = getTrackedOrder(orderNumber);
+    if (!ref || rating < 1) { setError('Please choose a star rating.'); return; }
+    setBusy(true); setError('');
+    try {
+      await orderService.submitFeedback(orderNumber, ref.token, rating, comment);
+      setThanks(true);
+      onDone();
+    } catch (err: any) {
+      if (err?.response?.status === 409) { setThanks(true); onDone(); }
+      else setError(err?.response?.data?.message || 'Could not send your rating. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (thanks) {
+    return (
+      <section className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm text-center">
+        <p className="font-semibold text-gray-900 dark:text-white">Thank you for your feedback!</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm space-y-3">
+      <p className="font-semibold text-gray-900 dark:text-white">How was your meal?</p>
+      <div className="flex gap-1" role="radiogroup" aria-label="Rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} star${n > 1 ? 's' : ''}`}
+            className="p-1">
+            <Star className={`w-8 h-8 ${n <= rating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300 dark:text-gray-600'}`} />
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value.slice(0, 500))}
+        rows={3}
+        placeholder="Tell us more (optional)"
+        className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent p-3 text-sm text-gray-900 dark:text-white"
+      />
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <button onClick={submit} disabled={busy} className="w-full btn-primary disabled:opacity-60">
+        {busy ? 'Sending…' : 'Submit rating'}
+      </button>
+    </section>
+  );
+}
 
 /**
  * Live order status for an order placed on this device.
@@ -173,6 +234,10 @@ export function OrderStatusPage() {
           </div>
         </section>
 
+        {order.status === 'COMPLETED' && order.feedbackEnabled !== false && !order.feedbackSubmitted && (
+          <RateMeal orderNumber={order.orderNumber} onDone={reload} />
+        )}
+
         {/* Actions */}
         <div className="space-y-3">
           {order.contactNumber && (
@@ -198,7 +263,12 @@ export function OrderStatusPage() {
       </div>
 
       {order.orderType === 'DINE_IN' && order.tableNumber && !finished && (
-        <CallWaiterButton tableNumber={order.tableNumber} />
+        <>
+          <CallWaiterButton tableNumber={order.tableNumber} orderNumber={order.orderNumber} />
+          {order.paymentStatus !== 'PAID' && (
+            <CallWaiterButton tableNumber={order.tableNumber} orderNumber={order.orderNumber} requestType="BILL" />
+          )}
+        </>
       )}
     </div>
   );

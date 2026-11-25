@@ -85,6 +85,15 @@ export const orderService = {
     });
     return unwrap<TrackedOrder>(response.data);
   },
+
+  /** Rate a completed order (needs its tracking token). */
+  submitFeedback: async (orderNumber: string, trackingToken: string, rating: number, comment: string): Promise<void> => {
+    await api.post(
+      `/public/orders/${encodeURIComponent(orderNumber)}/feedback`,
+      { rating, comment },
+      { headers: { 'x-order-token': trackingToken } }
+    );
+  },
 };
 
 export const paymentService = {
