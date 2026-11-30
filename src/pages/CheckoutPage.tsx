@@ -240,8 +240,9 @@ export function CheckoutPage() {
     setPayingOnline(true);
     try {
       const orderItems = items.map(item => ({
-        menuId: item.menuItem._id,
-        quantity: item.quantity,
+        menuId:    item.menuItem._id,
+        quantity:  item.quantity,
+        modifiers: item.selectedModifiers?.map(m => ({ id: m.id })) || [],
       }));
 
       // Step 1: Create PaymentIntent + Razorpay order on backend (validates prices server-side)
@@ -418,8 +419,9 @@ export function CheckoutPage() {
     // ── Route: DINE-IN or COD → normal order creation ────────────
     try {
       const orderItems = items.map((item) => ({
-        menuId:   item.menuItem._id,
-        quantity: item.quantity,
+        menuId:    item.menuItem._id,
+        quantity:  item.quantity,
+        modifiers: item.selectedModifiers?.map(m => ({ id: m.id })) || [],
       }));
 
       const orderPayload = {
@@ -650,7 +652,7 @@ export function CheckoutPage() {
           <div className="space-y-3">
             {items.map((item, index) => (
               <motion.div
-                key={item.menuItem._id}
+                key={item.cartKey}
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: index * 0.05 }}
@@ -665,12 +667,17 @@ export function CheckoutPage() {
                   <p className="font-medium text-gray-900 dark:text-white line-clamp-1">
                     {item.menuItem.name}
                   </p>
+                  {item.selectedModifiers && item.selectedModifiers.length > 0 && (
+                    <p className="text-xs text-primary-600 dark:text-primary-400 mt-0.5">
+                      {item.selectedModifiers.map(m => m.name).join(', ')}
+                    </p>
+                  )}
                   <p className="text-sm text-gray-500 dark:text-gray-400">
                     x{item.quantity}
                   </p>
                 </div>
                 <p className="font-semibold text-gray-900 dark:text-white">
-                  ₹{(item.menuItem.discountedPrice || item.menuItem.price) * item.quantity}
+                  ₹{((item.menuItem.discountedPrice || item.menuItem.price) + (item.selectedModifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity}
                 </p>
               </motion.div>
             ))}

@@ -143,8 +143,14 @@ export function CartBar({ disabled }: CartBarProps) {
                         <h4 className="font-semibold text-gray-900 dark:text-white line-clamp-1">
                           {item.menuItem.name}
                         </h4>
+                        {/* Show selected modifiers */}
+                        {item.selectedModifiers && item.selectedModifiers.length > 0 && (
+                          <p className="text-xs text-primary-600 dark:text-primary-400 mt-0.5">
+                            {item.selectedModifiers.map(m => m.name).join(', ')}
+                          </p>
+                        )}
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                          ₹{item.menuItem.discountedPrice || item.menuItem.price}
+                          ₹{(item.menuItem.discountedPrice || item.menuItem.price) + (item.selectedModifiers?.reduce((s, m) => s + m.price, 0) || 0)} each
                         </p>
 
                         {/* Quantity Controls */}
@@ -152,7 +158,7 @@ export function CartBar({ disabled }: CartBarProps) {
                           <div className="flex items-center gap-2">
                             <motion.button
                               whileTap={{ scale: 0.9 }}
-                              onClick={() => updateQuantity(item.menuItem._id, item.quantity - 1)}
+                              onClick={() => updateQuantity(item.cartKey, item.quantity - 1)}
                               className="w-7 h-7 rounded-full bg-white dark:bg-gray-700 flex items-center justify-center shadow-sm border border-gray-200 dark:border-gray-600"
                             >
                               <Minus className="w-3.5 h-3.5 text-gray-600 dark:text-gray-300" />
@@ -162,7 +168,7 @@ export function CartBar({ disabled }: CartBarProps) {
                             </span>
                             <motion.button
                               whileTap={{ scale: 0.9 }}
-                              onClick={() => updateQuantity(item.menuItem._id, item.quantity + 1)}
+                              onClick={() => updateQuantity(item.cartKey, item.quantity + 1)}
                               className="w-7 h-7 rounded-full bg-white dark:bg-gray-700 flex items-center justify-center shadow-sm border border-gray-200 dark:border-gray-600"
                             >
                               <Plus className="w-3.5 h-3.5 text-gray-600 dark:text-gray-300" />
@@ -171,11 +177,11 @@ export function CartBar({ disabled }: CartBarProps) {
 
                           <div className="flex items-center gap-3">
                             <span className="font-semibold text-gray-900 dark:text-white">
-                              ₹{(item.menuItem.discountedPrice || item.menuItem.price) * item.quantity}
+                              ₹{((item.menuItem.discountedPrice || item.menuItem.price) + (item.selectedModifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity}
                             </span>
                             <motion.button
                               whileTap={{ scale: 0.9 }}
-                              onClick={() => removeItem(item.menuItem._id)}
+                              onClick={() => removeItem(item.cartKey)}
                               className="p-1.5 rounded-full hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
                             >
                               <Trash2 className="w-4 h-4 text-red-500" />

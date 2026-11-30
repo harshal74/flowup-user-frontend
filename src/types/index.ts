@@ -53,12 +53,25 @@ export interface MenuItem {
   isVeg: boolean;
   isAvailable: boolean;
   isRecommended: boolean;
+  /** Structured add-ons returned by the public menu API */
+  modifiers?: { _id: string; name: string; price: number; isAvailable: boolean }[];
+}
+
+/** One selected modifier on a cart line */
+export interface SelectedModifier {
+  id: string;    // the modifier's _id
+  name: string;
+  price: number;
 }
 
 // Cart Item
 export interface CartItem {
   menuItem: MenuItem;
   quantity: number;
+  /** Modifiers chosen by the customer for this cart line */
+  selectedModifiers?: SelectedModifier[];
+  /** Unique key within the cart — allows the same item with different modifiers */
+  cartKey: string;
 }
 
 // Order Type
@@ -69,6 +82,8 @@ export interface OrderItem {
   menuId: string;
   quantity: number;
   itemNote?: string;
+  /** Modifier IDs chosen by customer — price enforced server-side */
+  modifiers?: { id: string }[];
 }
 
 // Order Payload — matches backend createOrder controller exactly
