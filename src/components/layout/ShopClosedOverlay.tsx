@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Phone, MapPin, UtensilsCrossed } from 'lucide-react';
+import { useState, useEffect } from 'react';
 import type { RestaurantSettings } from '../../types';
 
 interface ShopClosedOverlayProps {
@@ -7,7 +8,48 @@ interface ShopClosedOverlayProps {
   isVisible: boolean;
 }
 
+/** "Opens in 23 min" or "Opens tomorrow at 9:00 AM" */
+function reopenLabel(openingTime: string): string {
+  if (!openingTime) return '';
+  const [oh, om] = openingTime.split(':').map(Number);
+  if (!Number.isFinite(oh)) return '';
+
+  const now = new Date();
+  const openToday = new Date(now);
+  openToday.setHours(oh, om, 0, 0);
+
+  let diffMs = openToday.getTime() - now.getTime();
+  if (diffMs < 0) {
+    // already passed today — opens tomorrow
+    openToday.setDate(openToday.getDate() + 1);
+    diffMs = openToday.getTime() - now.getTime();
+  }
+
+  const diffMins = Math.ceil(diffMs / 60000);
+  if (diffMins <= 60) return `Opens in ${diffMins} min`;
+  if (diffMins <= 1440) {
+    const h = Math.floor(diffMins / 60);
+    const m = diffMins % 60;
+    return `Opens in ${h}h${m > 0 ? ` ${m}m` : ''}`;
+  }
+  return `Opens tomorrow at ${openingTime}`;
+}
+
+interface ShopClosedOverlayProps {
+  settings: RestaurantSettings;
+  isVisible: boolean;
+}
+
 export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProps) {
+  const [countdown, setCountdown] = useState(() => reopenLabel(settings.openingTime || ''));
+
+  // Update countdown every 60s so it stays accurate
+  useEffect(() => {
+    if (!isVisible || !settings.openingTime) return;
+    const t = setInterval(() => setCountdown(reopenLabel(settings.openingTime || '')), 60_000);
+    return () => clearInterval(t);
+  }, [isVisible, settings.openingTime]);
+
   const formatTime = (time: string) => {
     if (!time) return '';
     const [hours, minutes] = time.split(':');
@@ -73,6 +115,19 @@ export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProp
             >
               We are temporarily closed for orders. Please come back later or browse our menu.
             </motion.p>
+
+            {/* Countdown until reopen */}
+            {countdown && (
+              <motion.div
+                initial={{ y: 20, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ delay: 0.45 }}
+                className="inline-flex items-center gap-2 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 px-4 py-2 rounded-full font-semibold text-sm mb-4"
+              >
+                <Clock className="w-4 h-4" />
+                {countdown}
+              </motion.div>
+            )}
 
             {/* Timing Card */}
             <motion.div

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Clock, Phone, Home, RefreshCw, XCircle, ChefHat, UtensilsCrossed, Star } from 'lucide-react';
+import { Check, Clock, Phone, Home, RefreshCw, XCircle, ChefHat, UtensilsCrossed, Star, Ban, RotateCcw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { orderService } from '../services';
 import { getTrackedOrder } from '../utils/orderTracking';
+import api from '../services/api';
+import { getRestaurantId } from '../utils/restaurantId';
+import { useCart } from '../context';
 import { useTrackedOrder, FINAL_STATUSES } from '../hooks/useTrackedOrder';
 import { OrderLoading, OrderNotFound } from '../components/order/OrderNotFound';
 import { CallWaiterButton } from '../components/common/CallWaiterButton';
@@ -90,6 +93,45 @@ export function OrderStatusPage() {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
   });
   const reason = order.rejectionReason || order.cancellationReason;
+
+  // ── Cancel order (PENDING only) ─────────────────────────────
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const handleCancel = async () => {
+    const ref = getTrackedOrder(order.orderNumber);
+    if (!ref) return;
+    setCancelling(true); setCancelError('');
+    try {
+      await api.patch(
+        `/orders/public/${order.orderNumber}/cancel`,
+        { reason: 'Changed my mind' },
+        { headers: { 'x-order-token': ref.token }, params: { restaurantId: getRestaurantId() } }
+      );
+      reload();
+    } catch (err: any) {
+      setCancelError(err?.response?.data?.message || 'Could not cancel. Please contact the restaurant.');
+    } finally { setCancelling(false); }
+  };
+
+  // ── Reorder (COMPLETED) — pre-fill cart with same items ────
+  const { addItem } = useCart();
+  const [reordering, setReordering] = useState(false);
+  const handleReorder = async () => {
+    setReordering(true);
+    try {
+      // Fetch current menu to get live prices (don't reuse stored prices)
+      const res = await api.get('/menu', { params: { restaurantId: getRestaurantId() } });
+      const menuItems: any[] = res.data?.data || [];
+      let added = 0;
+      order.items.forEach(it => {
+        const live = menuItems.find((m: any) => m.name === it.name && m.isAvailable);
+        if (live) { addItem(live); added++; }
+      });
+      if (added > 0) navigate('/checkout');
+      else navigate('/');
+    } catch { navigate('/'); } // fall back to menu on error
+    finally { setReordering(false); }
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -240,6 +282,32 @@ export function OrderStatusPage() {
 
         {/* Actions */}
         <div className="space-y-3">
+          {/* Cancel — only while PENDING */}
+          {order.status === 'PENDING' && (
+            <div className="space-y-1">
+              <button
+                onClick={handleCancel}
+                disabled={cancelling}
+                className="w-full flex items-center justify-center gap-2 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-red-600 dark:text-red-400 font-medium disabled:opacity-60"
+              >
+                <Ban className="w-4 h-4" />
+                {cancelling ? 'Cancelling…' : 'Cancel Order'}
+              </button>
+              {cancelError && <p className="text-xs text-red-500 text-center">{cancelError}</p>}
+            </div>
+          )}
+
+          {/* Reorder — once completed */}
+          {order.status === 'COMPLETED' && (
+            <button
+              onClick={handleReorder}
+              disabled={reordering}
+              className="w-full flex items-center justify-center gap-2 p-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-xl text-primary-600 dark:text-primary-400 font-medium disabled:opacity-60"
+            >
+              <RotateCcw className="w-4 h-4" />
+              {reordering ? 'Loading menu…' : 'Order Again'}
+            </button>
+          )}
           {order.contactNumber && (
             <a
               href={`tel:${order.contactNumber}`}

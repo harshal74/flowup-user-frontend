@@ -125,6 +125,14 @@ export function HeroSection({ settings, onMenuScroll }: HeroSectionProps) {
                 </span>
               </div>
             )}
+
+            {/* Avg prep time */}
+            {settings.averagePreparationTime && settings.averagePreparationTime > 0 && (
+              <div className="flex items-center gap-1 text-gray-600 dark:text-gray-400">
+                <Clock className="w-4 h-4" />
+                <span className="text-sm">~{settings.averagePreparationTime} min</span>
+              </div>
+            )}
           </motion.div>
 
           {/* Address */}
