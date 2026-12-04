@@ -119,7 +119,7 @@ export function OrderStatusPage() {
   const handleReorder = async () => {
     setReordering(true);
     try {
-      // Fetch current menu to get live prices (don't reuse stored prices)
+      // Fetch current menu with restaurantId so the endpoint resolves correctly
       const res = await api.get('/menu', { params: { restaurantId: getRestaurantId() } });
       const menuItems: any[] = res.data?.data || [];
       let added = 0;
@@ -129,7 +129,7 @@ export function OrderStatusPage() {
       });
       if (added > 0) navigate('/checkout');
       else navigate('/');
-    } catch { navigate('/'); } // fall back to menu on error
+    } catch { navigate('/'); }
     finally { setReordering(false); }
   };
 
