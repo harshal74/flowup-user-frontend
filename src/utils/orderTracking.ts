@@ -45,6 +45,11 @@ export function getTrackedOrder(orderNumber: string | undefined): TrackedOrderRe
   return readAll().find((o) => o.orderNumber === orderNumber) || null;
 }
 
+/** All tracked orders for this device (up to MAX_ORDERS, within 7 days). */
+export function getAllTrackedOrders(): TrackedOrderRef[] {
+  return readAll();
+}
+
 /** Order number from /order/<n> or /order-success/<n>, if that's the current page. */
 export function getOrderNumberFromPath(): string | null {
   const m = window.location.pathname.match(/^\/order(?:-success)?\/([^/]+)\/?$/);

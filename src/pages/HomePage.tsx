@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { useRestaurant } from '../context';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { HeroSection } from '../components/layout/HeroSection';
@@ -16,6 +17,41 @@ import { DeliveryEnquiryButton } from '../components/common/DeliveryEnquiryButto
 import type { MenuItemCategory } from '../types';
 import toast from 'react-hot-toast';
 import { getTableSession, clearLegacyTableStorage } from '../utils/tableSession';
+import { getAllTrackedOrders } from '../utils/orderTracking';
+
+/** Floating widget showing the last 3 orders placed on this device. */
+function RecentOrders() {
+  const navigate = useNavigate();
+  const orders = getAllTrackedOrders().slice(0, 3);
+  if (orders.length === 0) return null;
+  return (
+    <div className="fixed bottom-24 left-4 z-30">
+      <details className="group">
+        <summary className="flex items-center gap-2 bg-white dark:bg-gray-800 shadow-lg rounded-2xl px-3 py-2 cursor-pointer select-none border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 list-none">
+          <span className="text-base">🧾</span>
+          My Orders
+          <span className="text-xs text-gray-400 dark:text-gray-500">({orders.length})</span>
+        </summary>
+        <div className="mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden w-56">
+          {orders.map(o => (
+            <button
+              key={o.orderNumber}
+              onClick={() => navigate(`/order/${o.orderNumber}`)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-700 text-left border-b border-gray-100 dark:border-gray-700 last:border-0 transition-colors"
+            >
+              <span className="font-mono text-xs text-primary-600 dark:text-primary-400 font-bold">
+                #{o.orderNumber}
+              </span>
+              <span className="text-xs text-gray-400 dark:text-gray-500">
+                {new Date(o.savedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              </span>
+            </button>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
 
 type FilterType = 'all' | 'veg' | 'non-veg' | 'recommended';
 
@@ -314,7 +350,8 @@ export function HomePage() {
       {tableNumber && <CallWaiterButton tableNumber={tableNumber} />}
       {tableNumber && <CallWaiterButton tableNumber={tableNumber} requestType="BILL" />}
 
-      {/* Delivery Enquiry FAB — always visible so customers can ask about delivery */}
+      {/* Recent Orders — shows up to 3 orders placed on this device in the last 7 days */}
+      <RecentOrders />      {/* Delivery Enquiry FAB — always visible so customers can ask about delivery */}
       <DeliveryEnquiryButton />
 
       {/* Cart Bar */}
