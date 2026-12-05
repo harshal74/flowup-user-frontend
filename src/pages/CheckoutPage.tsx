@@ -27,6 +27,14 @@ import { getRestaurantId } from '../utils/restaurantId';
 
 const CUSTOMER_STORAGE_KEY = 'flowup_customer';
 
+// Customer name + mobile are reused across visits (same person).
+// Address is scoped to restaurant because a customer in Mumbai ordering
+// from a Chennai restaurant would get the wrong address pre-filled.
+function getCustomerStorageKey(): string {
+  const rid = sessionStorage.getItem('flowup_restaurantId') || 'default';
+  return `flowup_customer_${rid}`;
+}
+
 interface SavedCustomer {
   name: string;
   mobile: string;
@@ -99,7 +107,7 @@ export function CheckoutPage() {
   // Load saved customer details from localStorage
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(CUSTOMER_STORAGE_KEY);
+      const saved = localStorage.getItem(getCustomerStorageKey());
       if (saved) {
         const customer = JSON.parse(saved) as SavedCustomer;
         if (customer.name)    setName(customer.name);
@@ -312,7 +320,7 @@ export function CheckoutPage() {
               },
             });
 
-            localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify({
+            localStorage.setItem(getCustomerStorageKey(), JSON.stringify({
               name: name.trim(), mobile: mobile.trim(), address: address.trim(),
             }));
             orderSubmittedRef.current = true;
@@ -445,7 +453,7 @@ export function CheckoutPage() {
       const response = await orderService.placeOrder(orderPayload, tableSession?.guestToken);
 
       // Save customer details for next visit
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify({
+      localStorage.setItem(getCustomerStorageKey(), JSON.stringify({
         name:    name.trim(),
         mobile:  mobile.trim(),
         address: address.trim(),

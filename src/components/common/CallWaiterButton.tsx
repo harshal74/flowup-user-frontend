@@ -17,11 +17,16 @@ interface Props {
 }
 
 const COOLDOWN_SECONDS = 120;
-const STORAGE_KEYS = { WAITER: 'flowup_waiter_ts', BILL: 'flowup_bill_ts' } as const;
+// Scope the cooldown key by restaurantId + tableNumber so visiting a
+// different restaurant or table doesn't carry over the cooldown timer.
+function getCooldownKey(type: 'WAITER' | 'BILL', tableNum: number): string {
+  const rid = sessionStorage.getItem('flowup_restaurantId') || 'default';
+  return `flowup_${type.toLowerCase()}_ts_${rid}_${tableNum}`;
+}
 
 export function CallWaiterButton({ tableNumber, customerName, orderId, requestType = 'WAITER', orderNumber }: Props) {
   const isBill = requestType === 'BILL';
-  const STORAGE_KEY = STORAGE_KEYS[requestType];
+  const STORAGE_KEY = getCooldownKey(requestType, tableNumber);
   const [sending, setSending]     = useState(false);
   const [showPopup, setShowPopup] = useState(false);
   const [cooldown, setCooldown]   = useState(0);

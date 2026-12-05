@@ -103,24 +103,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [], totalItems: 0, subtotal: 0 });
   const [hydrated, setHydrated] = useState(false);
 
+  // Cart key is scoped to the active restaurant so visiting a different
+  // restaurant never loads a stale cart from another restaurant.
+  const cartKey = `flowup_cart_${
+    sessionStorage.getItem('flowup_restaurantId') ||
+    (import.meta.env.VITE_RESTAURANT_ID as string) ||
+    'default'
+  }`;
+
   useEffect(() => {
-    const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+    const savedCart = localStorage.getItem(cartKey);
     if (savedCart) {
       try {
         const items = JSON.parse(savedCart) as CartItem[];
         if (Array.isArray(items) && items.length > 0) dispatch({ type: 'LOAD_CART', payload: items });
       } catch {
-        localStorage.removeItem(CART_STORAGE_KEY);
+        localStorage.removeItem(cartKey);
       }
     }
     setHydrated(true);
-  }, []);
+  }, [cartKey]);
 
   useEffect(() => {
     if (!hydrated) return;
-    if (state.items.length === 0) localStorage.removeItem(CART_STORAGE_KEY);
-    else localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.items));
-  }, [state.items, hydrated]);
+    if (state.items.length === 0) localStorage.removeItem(cartKey);
+    else localStorage.setItem(cartKey, JSON.stringify(state.items));
+  }, [state.items, hydrated, cartKey]);
 
   return (
     <CartContext.Provider value={{
@@ -130,7 +138,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       addItem:      (item, selectedModifiers) => dispatch({ type: 'ADD_ITEM', payload: { item, selectedModifiers } }),
       removeItem:   (cartKey) => dispatch({ type: 'REMOVE_ITEM', payload: cartKey }),
       updateQuantity: (cartKey, quantity) => dispatch({ type: 'UPDATE_QUANTITY', payload: { cartKey, quantity } }),
-      clearCart:    () => { dispatch({ type: 'CLEAR_CART' }); localStorage.removeItem(CART_STORAGE_KEY); },
+      clearCart:    () => { dispatch({ type: 'CLEAR_CART' }); localStorage.removeItem(cartKey); },
     }}>
       {children}
     </CartContext.Provider>
