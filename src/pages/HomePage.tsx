@@ -18,11 +18,16 @@ import type { MenuItemCategory } from '../types';
 import toast from 'react-hot-toast';
 import { getTableSession, clearLegacyTableStorage } from '../utils/tableSession';
 import { getAllTrackedOrders } from '../utils/orderTracking';
+import { getRestaurantId } from '../utils/restaurantId';
 
-/** Floating widget showing the last 3 orders placed on this device. */
-function RecentOrders() {
+/** Floating widget showing the last 3 orders placed on this device for THIS restaurant. */
+function RecentOrders({ restaurantId }: { restaurantId: string }) {
   const navigate = useNavigate();
-  const orders = getAllTrackedOrders().slice(0, 3);
+  // Only show orders that belong to the restaurant the customer is currently viewing.
+  // Without this filter, orders from other restaurants would appear on every homepage.
+  const orders = getAllTrackedOrders()
+    .filter(o => o.restaurantId === restaurantId)
+    .slice(0, 3);
   if (orders.length === 0) return null;
   return (
     <div className="fixed bottom-24 left-4 z-30">
@@ -350,8 +355,8 @@ export function HomePage() {
       {tableNumber && <CallWaiterButton tableNumber={tableNumber} />}
       {tableNumber && <CallWaiterButton tableNumber={tableNumber} requestType="BILL" />}
 
-      {/* Recent Orders — shows up to 3 orders placed on this device in the last 7 days */}
-      <RecentOrders />      {/* Delivery Enquiry FAB — always visible so customers can ask about delivery */}
+      {/* Recent Orders — shows up to 3 orders placed on this device in the last 7 days, scoped to THIS restaurant */}
+      <RecentOrders restaurantId={settings?.restaurantId || getRestaurantId()} />
       <DeliveryEnquiryButton />
 
       {/* Cart Bar */}
