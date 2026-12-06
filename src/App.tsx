@@ -72,7 +72,10 @@ function App() {
   }
 
   // If no restaurantId is available and no slug path, show not-found.
-  if (!hasRestaurantId() && !hasSlugPath()) {
+  // Exception: /order/:orderNumber and /order-success/:orderNumber pages
+  // don't need a restaurantId — they authenticate via tracking token only.
+  const isOrderStatusPath = /^\/order(?:-success)?\/[^/]+\/?$/.test(pathname);
+  if (!hasRestaurantId() && !hasSlugPath() && !isOrderStatusPath) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 p-6">
         <div className="text-center max-w-sm">
