@@ -96,35 +96,45 @@ function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
-        <RestaurantProvider>
-          <CartProvider>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/restaurant/:slug" element={<HomePage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/order-success/:orderNumber" element={<OrderSuccessPage />} />
-              <Route path="/order/:orderNumber" element={<OrderStatusPage />} />
-              <Route path="/table/:tableNumber" element={<HomePage />} />
-              {/* Root-level slug: app.flowup.co.in/brew-cafe */}
-              <Route path="/:slug" element={<HomePage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-            <Toaster
-              position="top-center"
-              toastOptions={{
-                duration: 3000,
-                style: {
-                  background: 'var(--toast-bg)',
-                  color: 'var(--toast-color)',
-                  borderRadius: '12px',
-                  padding: '12px 16px',
-                  fontSize: '14px',
-                  fontWeight: '500',
-                },
-              }}
-            />
-          </CartProvider>
-        </RestaurantProvider>
+        {/* CartProvider is outside RestaurantProvider so order status pages
+            (which don't need restaurant data) can still use the cart for Reorder. */}
+        <CartProvider>
+          <Routes>
+            {/* Order status and order success pages do NOT need RestaurantProvider.
+                They authenticate via tracking token only and fetch their own data. */}
+            <Route path="/order/:orderNumber" element={<OrderStatusPage />} />
+            <Route path="/order-success/:orderNumber" element={<OrderSuccessPage />} />
+
+            {/* All other routes need restaurant context */}
+            <Route path="/*" element={
+              <RestaurantProvider>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/restaurant/:slug" element={<HomePage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} />
+                  <Route path="/table/:tableNumber" element={<HomePage />} />
+                  {/* Root-level slug: app.flowup.co.in/brew-cafe */}
+                  <Route path="/:slug" element={<HomePage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </RestaurantProvider>
+            } />
+          </Routes>
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              duration: 3000,
+              style: {
+                background: 'var(--toast-bg)',
+                color: 'var(--toast-color)',
+                borderRadius: '12px',
+                padding: '12px 16px',
+                fontSize: '14px',
+                fontWeight: '500',
+              },
+            }}
+          />
+        </CartProvider>
       </BrowserRouter>
     </ThemeProvider>
   );
