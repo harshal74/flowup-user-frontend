@@ -80,6 +80,12 @@ export function OrderStatusPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const { order, phase, lastUpdated, refreshing, reload } = useTrackedOrder(orderNumber, { poll: true });
 
+  // ── All hooks MUST be called before any early return (Rules of Hooks) ──
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const { addItem } = useCart();
+  const [reordering, setReordering] = useState(false);
+
   if (phase === 'loading') return <OrderLoading />;
   if (phase === 'notfound') return <OrderNotFound />;
   if (phase === 'error' || !order) return <OrderNotFound error onRetry={reload} />;
@@ -95,8 +101,6 @@ export function OrderStatusPage() {
   const reason = order.rejectionReason || order.cancellationReason;
 
   // ── Cancel order (PENDING only) ─────────────────────────────
-  const [cancelling, setCancelling] = useState(false);
-  const [cancelError, setCancelError] = useState('');
   const handleCancel = async () => {
     const ref = getTrackedOrder(order.orderNumber);
     if (!ref) return;
@@ -114,8 +118,6 @@ export function OrderStatusPage() {
   };
 
   // ── Reorder (COMPLETED) — pre-fill cart with same items ────
-  const { addItem } = useCart();
-  const [reordering, setReordering] = useState(false);
   const handleReorder = async () => {
     setReordering(true);
     try {
