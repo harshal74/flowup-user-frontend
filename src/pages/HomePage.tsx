@@ -98,30 +98,30 @@ export function HomePage() {
 
   // Filter and search logic
   const filteredItems = useMemo(() => {
-    // When searching, ignore category and filter chips — search entire menu
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      return menuItems.filter(
-        (item) =>
-          item.name.toLowerCase().includes(query) ||
-          item.description?.toLowerCase().includes(query)
-      );
-    }
-
     let items = menuItems;
 
-    // Filter by category
-    if (activeCategory !== 'all') {
-      items = items.filter((item) => getCategoryId(item.categoryId) === activeCategory);
-    }
-
-    // Filter by type
+    // Apply type filter first (veg/non-veg/recommended) — works with and without search
     if (activeFilter === 'veg') {
       items = items.filter((item) => item.isVeg);
     } else if (activeFilter === 'non-veg') {
       items = items.filter((item) => !item.isVeg);
     } else if (activeFilter === 'recommended') {
       items = items.filter((item) => item.isRecommended);
+    }
+
+    // Apply search query on top of the filter
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      return items.filter(
+        (item) =>
+          item.name.toLowerCase().includes(query) ||
+          item.description?.toLowerCase().includes(query)
+      );
+    }
+
+    // Apply category filter (only when not searching)
+    if (activeCategory !== 'all') {
+      items = items.filter((item) => getCategoryId(item.categoryId) === activeCategory);
     }
 
     return items;
