@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Clock, Phone, Home, RefreshCw, XCircle, ChefHat, UtensilsCrossed, Star, Ban, RotateCcw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -86,6 +86,38 @@ export function OrderStatusPage() {
   const { addItem } = useCart();
   const [reordering, setReordering] = useState(false);
 
+  // ── Refresh cooldown (5 seconds) ─────────────────────────────
+  // useRef lock prevents duplicate requests on rapid clicks (async state is too slow).
+  const [refreshCooling, setRefreshCooling] = useState(false);
+  const refreshLockRef  = useRef(false);   // synchronous guard
+  const cooldownTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef      = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => () => { if (cooldownTimer.current) clearTimeout(cooldownTimer.current); }, []);
+
+  const handleRefresh = useCallback(async () => {
+    // Synchronous lock — rejects concurrent clicks before React re-renders
+    if (refreshLockRef.current) return;
+    refreshLockRef.current = true;
+    if (mountedRef.current) setRefreshCooling(true);
+
+    const COOLDOWN_MS = 5000;
+    const start = Date.now();
+
+    try {
+      await reload();
+    } catch { /* reload handles its own errors */ }
+
+    // Keep spinning until BOTH the request finished AND 5s have elapsed
+    const elapsed = Date.now() - start;
+    const remaining = Math.max(0, COOLDOWN_MS - elapsed);
+
+    cooldownTimer.current = setTimeout(() => {
+      if (mountedRef.current) setRefreshCooling(false);
+      refreshLockRef.current = false;
+    }, remaining);
+  }, [reload]);
+
   if (phase === 'loading') return <OrderLoading />;
   if (phase === 'notfound') return <OrderNotFound />;
   if (phase === 'error' || !order) return <OrderNotFound error onRetry={reload} />;
@@ -144,12 +176,13 @@ export function OrderStatusPage() {
             <p className="text-xs text-gray-500 dark:text-gray-400 truncate">#{order.orderNumber} · {placedAt}</p>
           </div>
           <button
-            onClick={reload}
-            disabled={refreshing}
-            className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50"
-            aria-label="Refresh status"
+            onClick={handleRefresh}
+            disabled={refreshCooling}
+            className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 disabled:cursor-not-allowed"
+            aria-label={refreshCooling ? 'Please wait before refreshing again' : 'Refresh status'}
+            title={refreshCooling ? 'Please wait before refreshing again' : 'Refresh status'}
           >
-            <RefreshCw className={`w-5 h-5 text-gray-600 dark:text-gray-400 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-5 h-5 text-gray-600 dark:text-gray-400 ${refreshCooling || refreshing ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </header>
