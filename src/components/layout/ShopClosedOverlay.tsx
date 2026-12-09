@@ -42,6 +42,7 @@ interface ShopClosedOverlayProps {
 
 export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProps) {
   const [countdown, setCountdown] = useState(() => reopenLabel(settings.openingTime || ''));
+  const [dismissed, setDismissed] = useState(false);
 
   // Update countdown every 60s so it stays accurate
   useEffect(() => {
@@ -49,6 +50,11 @@ export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProp
     const t = setInterval(() => setCountdown(reopenLabel(settings.openingTime || '')), 60_000);
     return () => clearInterval(t);
   }, [isVisible, settings.openingTime]);
+
+  // Reset dismissed state when the shop reopens
+  useEffect(() => {
+    if (isVisible) setDismissed(false);
+  }, [isVisible]);
 
   const formatTime = (time: string) => {
     if (!time) return '';
@@ -61,7 +67,7 @@ export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProp
 
   return (
     <AnimatePresence>
-      {isVisible && (
+      {isVisible && !dismissed && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -209,15 +215,23 @@ export function ShopClosedOverlay({ settings, isVisible }: ShopClosedOverlayProp
               )}
             </motion.div>
 
-            {/* Bottom Note */}
-            <motion.p
+            {/* Bottom Note + Browse Menu */}
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.7 }}
-              className="text-xs text-gray-400 dark:text-gray-500 mt-6"
+              className="mt-6 flex flex-col items-center gap-3"
             >
-              You can still browse our menu while we're closed
-            </motion.p>
+              <button
+                onClick={() => setDismissed(true)}
+                className="text-sm font-semibold text-primary-600 dark:text-primary-400 underline underline-offset-2 hover:text-primary-700 dark:hover:text-primary-300 transition-colors"
+              >
+                Browse Menu
+              </button>
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                You can still browse our menu while we're closed — ordering is disabled
+              </p>
+            </motion.div>
           </motion.div>
         </motion.div>
       )}
