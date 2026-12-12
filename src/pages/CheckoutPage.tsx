@@ -39,7 +39,13 @@ interface SavedCustomer {
   name: string;
   mobile: string;
   address: string;
+  /** Epoch ms when the record was saved — records without it are treated as expired. */
+  savedAt?: number;
 }
+
+// Retention period for saved checkout details (name / mobile / address).
+// Older records are removed when the checkout page next reads them.
+const CUSTOMER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface DeliveryLocation {
   latitude: number;
@@ -104,15 +110,26 @@ export function CheckoutPage() {
   // Prevents the "cart empty → go home" redirect from firing during order submission
   const orderSubmittedRef = React.useRef(false);
 
-  // Load saved customer details from localStorage
+  // Load saved customer details from localStorage (30-day retention).
+  // Records without a valid savedAt timestamp are treated as expired.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(getCustomerStorageKey());
+      const storageKey = getCustomerStorageKey();
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const customer = JSON.parse(saved) as SavedCustomer;
-        if (customer.name)    setName(customer.name);
-        if (customer.mobile)  setMobile(customer.mobile);
-        if (customer.address) setAddress(customer.address);
+        const hasValidTimestamp =
+          typeof customer.savedAt === 'number' && Number.isFinite(customer.savedAt);
+
+        if (!hasValidTimestamp || Date.now() - customer.savedAt! > CUSTOMER_RETENTION_MS) {
+          // Expired or legacy record — remove the stored details only.
+          // Cart and tracked orders are intentionally untouched.
+          localStorage.removeItem(storageKey);
+        } else {
+          if (customer.name)    setName(customer.name);
+          if (customer.mobile)  setMobile(customer.mobile);
+          if (customer.address) setAddress(customer.address);
+        }
       }
     } catch {
       // ignore
@@ -322,6 +339,7 @@ export function CheckoutPage() {
 
             localStorage.setItem(getCustomerStorageKey(), JSON.stringify({
               name: name.trim(), mobile: mobile.trim(), address: address.trim(),
+              savedAt: Date.now(),
             }));
             orderSubmittedRef.current = true;
             idempotencyKeyRef.current = null;
@@ -457,6 +475,7 @@ export function CheckoutPage() {
         name:    name.trim(),
         mobile:  mobile.trim(),
         address: address.trim(),
+        savedAt: Date.now(),
       }));
 
       // Set flag BEFORE clearCart so the "empty cart → go home" redirect is suppressed

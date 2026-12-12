@@ -43,6 +43,44 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 const CART_STORAGE_KEY = 'flowup_cart';
 
+// Persisted carts older than this are discarded on read (stale-cart pruning).
+const CART_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Shape written to localStorage under flowup_cart_{restaurantId}:
+ *   { savedAt: number, items: CartItem[] }
+ * Legacy entries written by older builds are plain item arrays — they are
+ * adopted once (no timestamp → cannot be older than unknown, so we re-stamp
+ * them with a fresh savedAt on the next write) and thereafter age-pruned.
+ */
+interface PersistedCart {
+  savedAt: number;
+  items: CartItem[];
+}
+
+/** Parse a stored cart. Returns null when the record is absent or corrupt. */
+function readPersistedCart(raw: string | null): { savedAt: number | null; items: CartItem[] } | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      // Legacy array shape — adopt with unknown age.
+      return { savedAt: null, items: parsed as CartItem[] };
+    }
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt) &&
+      Array.isArray(parsed.items)
+    ) {
+      return { savedAt: parsed.savedAt, items: parsed.items as CartItem[] };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function calculateTotals(items: CartItem[]): { totalItems: number; subtotal: number } {
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
   const subtotal   = items.reduce((sum, i) => sum + unitPrice(i) * i.quantity, 0);
@@ -112,22 +150,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }`;
 
   useEffect(() => {
-    const savedCart = localStorage.getItem(cartKey);
-    if (savedCart) {
-      try {
-        const items = JSON.parse(savedCart) as CartItem[];
-        if (Array.isArray(items) && items.length > 0) dispatch({ type: 'LOAD_CART', payload: items });
-      } catch {
+    const stored = localStorage.getItem(cartKey);
+    const parsed = readPersistedCart(stored);
+    if (parsed) {
+      const expired =
+        parsed.savedAt !== null && Date.now() - parsed.savedAt > CART_RETENTION_MS;
+      if (expired) {
+        // Older than 7 days — drop the persisted cart for THIS restaurant only.
         localStorage.removeItem(cartKey);
+      } else if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+        dispatch({ type: 'LOAD_CART', payload: parsed.items });
       }
+    } else if (stored !== null) {
+      // Unreadable record — clear it so it cannot linger forever.
+      localStorage.removeItem(cartKey);
     }
     setHydrated(true);
   }, [cartKey]);
 
+  // Persist the cart under the active restaurant's key. savedAt is refreshed
+  // on every content change, so an actively used cart never ages out.
   useEffect(() => {
     if (!hydrated) return;
     if (state.items.length === 0) localStorage.removeItem(cartKey);
-    else localStorage.setItem(cartKey, JSON.stringify(state.items));
+    else localStorage.setItem(cartKey, JSON.stringify({ savedAt: Date.now(), items: state.items } as PersistedCart));
   }, [state.items, hydrated, cartKey]);
 
   return (
