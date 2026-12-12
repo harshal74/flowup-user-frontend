@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Phone, MessageCircle, Star, Clock, MapPin } from 'lucide-react';
 import type { RestaurantSettings } from '../../types';
@@ -8,6 +9,7 @@ interface HeroSectionProps {
 }
 
 export function HeroSection({ settings, onMenuScroll }: HeroSectionProps) {
+  const [logoFailed, setLogoFailed] = useState(false);
   const handleCall = () => {
     window.location.href = `tel:${settings.contactNumber}`;
   };
@@ -40,8 +42,8 @@ export function HeroSection({ settings, onMenuScroll }: HeroSectionProps) {
           transition={{ duration: 0.5 }}
           className="text-center"
         >
-          {/* Logo */}
-          {settings.restaurantLogo && (
+          {/* Logo — hidden when URL is absent or fails to load */}
+          {settings.restaurantLogo && !logoFailed && (
             <motion.img
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -49,6 +51,7 @@ export function HeroSection({ settings, onMenuScroll }: HeroSectionProps) {
               src={settings.restaurantLogo}
               alt={settings.restaurantName}
               className="w-24 h-24 mx-auto mb-4 rounded-2xl shadow-lg object-cover"
+              onError={() => setLogoFailed(true)}
             />
           )}
 

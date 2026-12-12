@@ -3,6 +3,25 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, UtensilsCrossed, RefreshCw, X } from 'lucide-react';
 import api from '../services/api';
 
+/** Restaurant logo cell for the selector list.
+ *  Error state is scoped per item so one broken logo never hides the rest. */
+function SelectorLogo({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  if (!src || failed) {
+    return <UtensilsCrossed className="w-5 h-5 text-orange-500" />;
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      className="w-full h-full object-cover"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 interface Restaurant {
   name: string;
   slug: string;
@@ -139,16 +158,7 @@ export function RestaurantSelector({ compact = false }: Props) {
                     <div className="shrink-0 w-10 h-10 rounded-xl overflow-hidden
                                     bg-orange-100 dark:bg-orange-900/30
                                     flex items-center justify-center">
-                      {r.logo ? (
-                        <img
-                          src={r.logo}
-                          alt=""
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <UtensilsCrossed className="w-5 h-5 text-orange-500" />
-                      )}
+                      <SelectorLogo src={r.logo} />
                     </div>
 
                     {/* Name + slug */}
