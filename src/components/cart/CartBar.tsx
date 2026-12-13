@@ -15,7 +15,6 @@ export function CartBar({ disabled }: CartBarProps) {
   const navigate = useNavigate();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  const deliveryCharge = settings?.deliveryCharge || 0;
   const minimumOrder = settings?.minimumOrderAmount || 0;
 
   if (totalItems === 0 || disabled) return null;
@@ -196,23 +195,11 @@ export function CartBar({ disabled }: CartBarProps) {
 
               {/* Footer */}
               <div className="px-4 py-4 bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 safe-bottom">
-                {/* Order Summary */}
+                {/* Order Summary — subtotal only; delivery charge shown at checkout */}
                 <div className="space-y-2 mb-4">
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-500 dark:text-gray-400">Subtotal</span>
-                    <span className="text-gray-900 dark:text-white font-medium">₹{subtotal}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 dark:text-gray-400">Delivery Charge</span>
-                    <span className="text-gray-900 dark:text-white font-medium">
-                      {deliveryCharge > 0 ? `₹${deliveryCharge}` : 'FREE'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
-                    <span className="font-semibold text-gray-900 dark:text-white">Grand Total</span>
-                    <span className="font-bold text-xl text-gray-900 dark:text-white">
-                      ₹{subtotal + deliveryCharge}
-                    </span>
+                    <span className="font-semibold text-gray-900 dark:text-white">₹{subtotal}</span>
                   </div>
                 </div>
 
